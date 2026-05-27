@@ -20,6 +20,7 @@ from __future__ import annotations
 import numpy as np
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
+from src.latency_profiler import LatencyProfiler
 
 
 # ── Data types ─────────────────────────────────────────────────────────────────

@@ -32,6 +32,7 @@ from gym_pybullet_drones.envs.AIGPRaceAviary import AIGPRaceAviary
 from gym_pybullet_drones.utils.enums import ObservationType, ActionType
 from src.perception.gate_localizer import GateLocalizer, GateObs
 from src.planning.gate_ordering import build_track, track_stats
+from src.latency_profiler import LatencyProfiler
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -143,7 +144,7 @@ def test_gate_ordering(confirmed_gates, start_pos=None):
 
 
 def test_rollout(gui=False, model_path=None, n_steps=500):
-    print(f"\n[Test 5] {n_steps}-step rollout {'(trained model)' if model_path else '(random policy)'}")
+    print(f"\n[Test 5] {n_steps}-step rollout")
     env = _make_env(gui=gui)
     obs, _ = env.reset()
 
@@ -168,9 +169,40 @@ def test_rollout(gui=False, model_path=None, n_steps=500):
     crashes      = 0
     t_start      = time.perf_counter()
 
+    # Track consecutive frames with no gates detected
+    no_gate_frames = 0
+    FAILSAFE_THRESHOLD = 5
+
     for step in range(n_steps):
+        # Simulate localizer info to trigger failsafe
+        state = env._getDroneStateVector(0)
+        pos = state[0:3]
+        gate_obs = _sim_gate_obs_from_env(env, pos)
+
+        if len(gate_obs) == 0:
+            no_gate_frames += 1
+        else:
+            no_gate_frames = 0
+
+        is_failsafe = no_gate_frames >= FAILSAFE_THRESHOLD
+
         if model:
-            action, _ = model.predict(obs_v, deterministic=True)
+            if is_failsafe:
+                # Failsafe action: hover (zero thrust, zero rates)
+                action = np.array([[0.0, 0.0, 0.0, 0.0]])
+                if step % 10 == 0:
+                     print(f"  [WARN] Failsafe activated at step {step}: No gates detected for {no_gate_frames} frames. Hovering.")
+            else:
+
+                # Start profiling
+                t_inf_start = time.perf_counter()
+                action, _ = model.predict(obs_v, deterministic=True)
+                t_inf_end = time.perf_counter()
+
+                dur = (t_inf_end - t_inf_start) * 1000
+                LatencyProfiler.record('model_predict', dur)
+
+
             obs_v, r_v, done_v, info_v = vec_env.step(action)
             # Mirror to unwrapped env for info
             obs2, r, term, trunc, info = env.step(action)
@@ -180,7 +212,13 @@ def test_rollout(gui=False, model_path=None, n_steps=500):
                 obs, _  = env.reset()
                 obs_v   = vec_env.reset()
         else:
-            action = np.random.uniform(-0.3, 0.3, (1, 4))
+            if is_failsafe:
+                action = np.array([[0.0, 0.0, 0.0, 0.0]])
+                if step % 10 == 0:
+                     print(f"  [WARN] Failsafe activated at step {step}: No gates detected for {no_gate_frames} frames. Hovering.")
+            else:
+                action = np.random.uniform(-0.3, 0.3, (1, 4))
+
             obs, r, term, trunc, info = env.step(action)
             total_reward += float(r)
             if term or trunc:
@@ -191,6 +229,7 @@ def test_rollout(gui=False, model_path=None, n_steps=500):
     elapsed = time.perf_counter() - t_start
     fps     = n_steps / elapsed
     gates_info = env._computeInfo()
+    LatencyProfiler.report()
 
     print(f"  {n_steps} steps in {elapsed:.1f}s ({fps:.0f} FPS)")
     print(f"  Total reward: {total_reward:.2f}")
