@@ -17,14 +17,15 @@ import argparse
 import math
 import sys
 import time
+from src.latency_profiler import LatencyProfiler
 
 import cv2
 import numpy as np
 
 # ── Camera intrinsics (fisheye AU-DR / placeholder) ───────────────────────────
 # Replace with actual competition camera calibration!
-FX, FY   = 158.67, 159.61   # focal lengths (px)
-CX, CY   = 80.27,  64.26    # principal point (px)  — for 160×120 input
+FX, FY = 158.67, 159.61
+CX, CY = 80.27, 64.26
 # For full-res: scale accordingly → FX*W/160, FX*H/120
 
 # ── Gate geometry (A2RL: 1.5m square inner opening) ──────────────────────────
@@ -485,6 +486,7 @@ def tune_mode(img_path: str):
 
 # ── Main runners ──────────────────────────────────────────────────────────────
 
+@LatencyProfiler.profile("A2RL_run_image")
 def run_image(img_path: str, auto: bool = True):
     bgr = cv2.imread(img_path)
     if bgr is None:
@@ -585,14 +587,29 @@ def parse_args():
     g.add_argument("--cam", action="store_true", help="Live webcam")
     p.add_argument("--tune", action="store_true",
                    help="Interactive HSV tuning (requires --img)")
+    p.add_argument("--calib", help="Path to camera calibration JSON file (fx, fy, cx, cy)", default=None)
     return p.parse_args()
 
 
 if __name__ == "__main__":
     args = parse_args()
+
+    if args.calib:
+        import json
+        try:
+            with open(args.calib, 'r') as f:
+                calib = json.load(f)
+                FX = calib.get('fx', FX)
+                FY = calib.get('fy', FY)
+                CX = calib.get('cx', CX)
+                CY = calib.get('cy', CY)
+                print(f"Loaded calibration: FX={FX}, FY={FY}, CX={CX}, CY={CY}")
+        except Exception as e:
+            print(f"Failed to load calibration file: {e}")
     if args.tune and args.img:
         tune_mode(args.img)
     elif args.img:
         run_image(args.img)
+        LatencyProfiler.report()
     else:
         run_webcam()
