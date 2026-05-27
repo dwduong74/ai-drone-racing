@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>AIGP Racing Line - Deviation Penalty Visualizer</title>
+<style>
+  body { font-family: 'Segoe UI', sans-serif; margin: 0; padding: 20px; background: #1a1a2e; color: #eee; }
+  h1 { color: #00d9ff; margin-top: 0; }
+  .container { display: grid; grid-template-columns: 1fr 360px; gap: 20px; max-width: 1400px; margin: 0 auto; }
+  .panel { background: #16213e; padding: 20px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.4); }
+  svg { background: #0f3460; border-radius: 8px; display: block; }
+  .gate { fill: #ff6b35; stroke: #fff; stroke-width: 1.5; }
+  .gate-tight { fill: #ff0055; }
+  .gate-stacked { fill: #ffd700; }
+  .gate-label { fill: #fff; font-size: 11px; font-weight: bold; text-anchor: middle; }
+  .racing-line { stroke: #00d9ff; stroke-width: 2; fill: none; opacity: 0.7; }
+  .drone-path { stroke: #00ff88; stroke-width: 2; fill: none; }
+  .drone-path.bad { stroke: #ff3366; stroke-dasharray: 4 4; }
+  .perp-line { stroke: #ffeb3b; stroke-width: 1; stroke-dasharray: 2 2; }
+  .drone { fill: #00ff88; stroke: #fff; stroke-width: 1; }
+  .free-zone { fill: #00d9ff; opacity: 0.1; }
+
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0; }
+  .stat { background: #0f3460; padding: 12px; border-radius: 8px; }
+  .stat-label { font-size: 12px; color: #8ab4f8; text-transform: uppercase; }
+  .stat-value { font-size: 24px; font-weight: bold; color: #00d9ff; margin-top: 4px; }
+  .stat-value.warn { color: #ffd700; }
+  .stat-value.bad { color: #ff3366; }
+
+  .legend { font-size: 13px; line-height: 1.8; }
+  .legend-item { display: flex; align-items: center; gap: 8px; }
+  .legend-swatch { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; }
+
+  .control { margin: 16px 0; }
+  .control label { font-size: 13px; color: #8ab4f8; display: block; margin-bottom: 4px; }
+  .control input { width: 100%; }
+
+  .formula { background: #0f3460; padding: 14px; border-radius: 8px; font-family: 'Cascadia Code', monospace; font-size: 13px; line-height: 1.6; }
+  .formula .neg { color: #ff3366; }
+  .formula .pos { color: #00ff88; }
+  .formula .var { color: #ffd700; }
+
+  button { background: #00d9ff; border: none; color: #0f3460; padding: 8px 16px; border-radius: 6px; font-weight: bold; cursor: pointer; margin-right: 8px; }
+  button:hover { background: #fff; }
+  button.active { background: #00ff88; color: #0f3460; }
+</style>
+</head>
+<body>
+<h1>AIGP Racing Line - Deviation Penalty Visualizer</h1>
+
+<div class="container">
+  <div class="panel">
+    <svg id="track" viewBox="-200 -200 400 400" width="100%" height="700"></svg>
+  </div>
+
+  <div class="panel">
+    <div style="margin-bottom: 16px;">
+      <button id="btnGood" class="active">Drone bay tot</button>
+      <button id="btnBad">Drone bay xa</button>
+      <button id="btnCrash">Drone crash som</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-label">Episode length</div>
+        <div class="stat-value" id="epLen">800</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Gates passed</div>
+        <div class="stat-value" id="gatesPassed">3</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Avg deviation</div>
+        <div class="stat-value warn" id="avgDev">1.2m</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Max deviation</div>
+        <div class="stat-value warn" id="maxDev">2.5m</div>
+      </div>
+    </div>
+
+    <div class="formula">
+      <div>perp_dist = ||(P - A) x dir||</div>
+      <div>deviation = max(0, perp_dist - <span class="var" id="thrVal">0.5</span>)</div>
+      <div><span class="neg">penalty/step = -0.05 x deviation</span></div>
+      <div>&nbsp;</div>
+      <div>Gate bonus: <span class="pos">+30</span></div>
+      <div>Total penalty: <span class="neg" id="totalPenalty">-1000</span></div>
+      <div>Total bonus: <span class="pos" id="totalBonus">+90</span></div>
+      <div style="border-top: 1px solid #00d9ff; margin-top: 8px; padding-top: 4px;">
+        Net reward: <span id="netReward" class="bad">-910</span>
+      </div>
+    </div>
+
+    <div class="control">
+      <label>Free zone threshold (m): <span id="thrLabel">0.5</span></label>
+      <input type="range" id="threshold" min="0" max="5" step="0.1" value="0.5">
+    </div>
+
+    <div class="control">
+      <label>Deviation coeff: <span id="coeffLabel">0.05</span></label>
+      <input type="range" id="coeff" min="0" max="0.1" step="0.005" value="0.05">
+    </div>
+
+    <h3 style="color: #00d9ff;">Chu thich</h3>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-swatch" style="background:#ff6b35;"></div>Cong thuong</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#ffd700;"></div>Cong stacked (Split-S, Ladder)</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#ff0055;"></div>Cong sat nhau (tight pair)</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#00d9ff;"></div>Racing line (duong dua ly tuong)</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#00d9ff;opacity:.3"></div>Free zone (0.5m, khong phat)</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#00ff88;"></div>Duong bay drone (path tot)</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#ff3366;"></div>Duong bay drone (path xau)</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#ffeb3b;"></div>Khoang cach vuong goc (perp_dist)</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// AIGP Track gate positions (top-down, X-Y plane only)
+const GATES = [
+  { x:  0.0, y: -4.0, z: 1.0, label: 'G1' },
+  { x: -5.5, y:  0.0, z: 1.0, label: 'G2' },
+  { x: -9.0, y:  4.5, z: 1.0, label: 'G3' },
+  { x: -9.0, y: 10.0, z: 1.0, label: 'G4' },
+  { x: -5.0, y: 14.0, z: 1.0, label: 'G5' },
+  { x: -1.0, y:  7.0, z: 1.0, label: 'G6' },
+  { x:  1.5, y: 12.0, z: 0.6, label: 'G7' },
+  { x:  1.5, y: 12.0, z: 2.0, label: 'G8' },
+  { x:  8.0, y: 10.0, z: 1.2, label: 'G9' },
+  { x:  8.0, y:  2.5, z: 1.2, label: 'G10'},
+  { x:  5.0, y: -3.0, z: 0.6, label: 'G11'},
+  { x:  5.0, y: -3.0, z: 1.9, label: 'G12'},
+];
+
+const SCALE = 15;
+const W = SCALE; // world unit -> SVG unit
+const toSvg = (x, y) => [x * W, -y * W]; // flip y for screen
+
+const svg = document.getElementById('track');
+
+// Detect stacked gates and tight pairs
+function isStacked(i, j) {
+  return Math.abs(GATES[i].x - GATES[j].x) < 0.01 && Math.abs(GATES[i].y - GATES[j].y) < 0.01;
+}
+function dist2d(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+// Build SVG content
+function render() {
+  svg.innerHTML = '';
+  const n = GATES.length;
+
+  // Draw racing line segments + free zone bands
+  for (let i = 0; i < n; i++) {
+    const a = GATES[i], b = GATES[(i + 1) % n];
+    if (isStacked(i, (i + 1) % n)) continue; // skip same-xy stacked
+    const [ax, ay] = toSvg(a.x, a.y);
+    const [bx, by] = toSvg(b.x, b.y);
+
+    // Free zone band (perpendicular thickness = 2*threshold)
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len > 0.01) {
+      const nx = -dy / len * thresholdMeters * W; // perpendicular
+      const ny =  dx / len * thresholdMeters * W;
+      const pts = [
+        [ax + nx, ay - ny],
+        [bx + nx, by - ny],
+        [bx - nx, by + ny],
+        [ax - nx, ay + ny],
+      ];
+      const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      poly.setAttribute('points', pts.map(p => p.join(',')).join(' '));
+      poly.setAttribute('class', 'free-zone');
+      svg.appendChild(poly);
+    }
+
+    // Racing line
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', ax); line.setAttribute('y1', ay);
+    line.setAttribute('x2', bx); line.setAttribute('y2', by);
+    line.setAttribute('class', 'racing-line');
+    svg.appendChild(line);
+  }
+
+  // Draw gates
+  for (let i = 0; i < n; i++) {
+    const g = GATES[i];
+    const [x, y] = toSvg(g.x, g.y);
+    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    r.setAttribute('x', x - 8); r.setAttribute('y', y - 8);
+    r.setAttribute('width', 16); r.setAttribute('height', 16);
+    r.setAttribute('rx', 2);
+    let cls = 'gate';
+    // Detect stacked or tight
+    const prev = GATES[(i - 1 + n) % n];
+    const next = GATES[(i + 1) % n];
+    if (isStacked(i, (i + 1) % n) || isStacked((i - 1 + n) % n, i)) {
+      cls = 'gate gate-stacked';
+    } else if (dist2d(g, prev) < 2.0 || dist2d(g, next) < 2.0) {
+      cls = 'gate gate-tight';
+    }
+    r.setAttribute('class', cls);
+    svg.appendChild(r);
+
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t.setAttribute('x', x); t.setAttribute('y', y + 4);
+    t.setAttribute('class', 'gate-label');
+    t.textContent = g.label;
+    svg.appendChild(t);
+  }
+
+  // Draw drone path
+  drawDronePath(currentPath);
+}
+
+let thresholdMeters = 0.5;
+let coeff = 0.05;
+let currentPath = 'good';
+
+function drawDronePath(mode) {
+  const n = GATES.length;
+  let pts = [];
+  let totalDev = 0;
+  let maxDev = 0;
+  let stepCount = 0;
+  let gatesPassed = 0;
+
+  // Generate points along racing line with deviation
+  for (let i = 0; i < n; i++) {
+    const a = GATES[i], b = GATES[(i + 1) % n];
+    if (isStacked(i, (i + 1) % n)) continue;
+    const segLen = dist2d(a, b);
+    const steps = Math.max(20, Math.round(segLen * 8));
+
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      let px = a.x + (b.x - a.x) * t;
+      let py = a.y + (b.y - a.y) * t;
+      let dev = 0;
+
+      // Perpendicular vector for adding deviation
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const segL = Math.hypot(dx, dy);
+      const nx = -dy / segL, ny = dx / segL;
+
+      if (mode === 'good') {
+        // Small wobble within free zone (0.3m)
+        dev = Math.sin(s * 0.4 + i) * 0.3;
+        gatesPassed = n;
+      } else if (mode === 'bad') {
+        // Large wobble - goes off racing line
+        dev = Math.sin(s * 0.25 + i * 1.3) * 3.0 + (t - 0.5) * 4.0 * (i % 2 === 0 ? 1 : -1);
+        gatesPassed = Math.floor(n * 0.3);
+      } else if (mode === 'crash') {
+        // Only first 1/3 of first segment - drone crashes early
+        if (i > 0) break;
+        if (t > 0.4) break;
+        dev = Math.sin(s * 0.5) * 0.5;
+        gatesPassed = 0;
+      }
+
+      px += nx * dev;
+      py += ny * dev;
+      pts.push([px, py, Math.abs(dev)]);
+      stepCount++;
+      const ad = Math.abs(dev);
+      totalDev += Math.max(0, ad - thresholdMeters);
+      maxDev = Math.max(maxDev, ad);
+    }
+    if (mode === 'crash') break;
+  }
+
+  // Draw path
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+  const d = pts.map(p => toSvg(p[0], p[1]).join(',')).join(' ');
+  path.setAttribute('points', d);
+  path.setAttribute('class', 'drone-path' + (mode === 'bad' ? ' bad' : (mode === 'crash' ? ' bad' : '')));
+  svg.appendChild(path);
+
+  // Draw a few perpendicular lines showing perp_dist
+  for (let k = 5; k < pts.length; k += Math.max(15, Math.floor(pts.length / 8))) {
+    const p = pts[k];
+    if (p[2] < thresholdMeters * 0.5) continue;
+    // find closest segment point
+    let bestT = 0, bestI = 0, bestD = 1e9;
+    for (let i = 0; i < n; i++) {
+      const a = GATES[i], b = GATES[(i + 1) % n];
+      if (isStacked(i, (i + 1) % n)) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const lenSq = dx*dx + dy*dy;
+      const t = Math.max(0, Math.min(1, ((p[0]-a.x)*dx + (p[1]-a.y)*dy) / lenSq));
+      const cx = a.x + dx*t, cy = a.y + dy*t;
+      const d2 = (p[0]-cx)**2 + (p[1]-cy)**2;
+      if (d2 < bestD) { bestD = d2; bestT = t; bestI = i; }
+    }
+    const a = GATES[bestI], b = GATES[(bestI + 1) % n];
+    const cx = a.x + (b.x - a.x) * bestT, cy = a.y + (b.y - a.y) * bestT;
+    const [sx, sy] = toSvg(p[0], p[1]);
+    const [ex, ey] = toSvg(cx, cy);
+    const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    ln.setAttribute('x1', sx); ln.setAttribute('y1', sy);
+    ln.setAttribute('x2', ex); ln.setAttribute('y2', ey);
+    ln.setAttribute('class', 'perp-line');
+    svg.appendChild(ln);
+  }
+
+  // Update stats
+  const avgDev = stepCount > 0 ? (pts.reduce((s, p) => s + p[2], 0) / stepCount).toFixed(2) : 0;
+  document.getElementById('epLen').textContent = stepCount;
+  document.getElementById('gatesPassed').textContent = gatesPassed;
+  document.getElementById('avgDev').textContent = avgDev + 'm';
+  document.getElementById('maxDev').textContent = maxDev.toFixed(2) + 'm';
+
+  const totalPenalty = -(coeff * totalDev).toFixed(0);
+  const totalBonus = gatesPassed * 30;
+  const net = totalBonus + parseFloat(totalPenalty);
+  document.getElementById('totalPenalty').textContent = totalPenalty;
+  document.getElementById('totalBonus').textContent = '+' + totalBonus;
+  const netEl = document.getElementById('netReward');
+  netEl.textContent = net > 0 ? '+' + net.toFixed(0) : net.toFixed(0);
+  netEl.className = net > 0 ? 'pos' : 'bad';
+
+  // Color stats based on values
+  const adv = parseFloat(avgDev);
+  document.getElementById('avgDev').className = 'stat-value' + (adv < thresholdMeters ? '' : adv < 2 ? ' warn' : ' bad');
+  document.getElementById('maxDev').className = 'stat-value' + (maxDev < thresholdMeters ? '' : maxDev < 2 ? ' warn' : ' bad');
+}
+
+document.getElementById('btnGood').onclick = () => { setMode('good'); };
+document.getElementById('btnBad').onclick = () => { setMode('bad'); };
+document.getElementById('btnCrash').onclick = () => { setMode('crash'); };
+
+function setMode(m) {
+  currentPath = m;
+  document.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+  document.getElementById('btn' + m.charAt(0).toUpperCase() + m.slice(1)).classList.add('active');
+  render();
+}
+
+document.getElementById('threshold').oninput = (e) => {
+  thresholdMeters = parseFloat(e.target.value);
+  document.getElementById('thrLabel').textContent = thresholdMeters.toFixed(1);
+  document.getElementById('thrVal').textContent = thresholdMeters.toFixed(1);
+  render();
+};
+document.getElementById('coeff').oninput = (e) => {
+  coeff = parseFloat(e.target.value);
+  document.getElementById('coeffLabel').textContent = coeff.toFixed(3);
+  render();
+};
+
+render();
+</script>
+</body>
+</html>

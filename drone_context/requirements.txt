@@ -1,0 +1,29 @@
+# Core ML
+torch>=2.2.0
+torchvision>=0.17.0
+numpy>=1.26.0
+scipy>=1.12.0
+
+# RL Training
+stable-baselines3>=2.3.0
+gymnasium>=0.29.0
+
+# Computer Vision
+opencv-python>=4.9.0
+Pillow>=10.2.0
+
+# Performance
+numba>=0.59.0
+
+# Visualization & Utils
+matplotlib>=3.8.0
+tensorboard>=2.16.0
+tqdm>=4.66.0
+pyyaml>=6.0.1
+
+# ONNX export (for deployment)
+onnx>=1.16.0
+onnxruntime>=1.17.0
+
+# Testing
+pytest>=8.0.0

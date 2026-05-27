@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"from pypdf import PdfReader; reader = PdfReader\\('260508_Technical_Spec_0002.pdf'\\); print\\(f'Total pages: {len\\(reader.pages\\)}'\\); print\\('---PAGE 1---'\\); print\\(reader.pages[0].extract_text\\(\\)\\)\")"
+    ]
+  }
+}

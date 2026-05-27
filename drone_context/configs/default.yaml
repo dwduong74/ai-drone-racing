@@ -1,0 +1,56 @@
+gate:
+  size: 1.5          # meters, square gate inner opening
+  thickness: 0.05    # meters
+
+camera:
+  width: 820
+  height: 616
+  crop_size: 384
+  fps: 90
+  fov_h_deg: 155
+  fov_v_deg: 115
+  delay_s: 0.017     # 17ms camera latency
+
+imu:
+  accel_hz: 1000
+  gyro_hz: 2000
+  delay_s: 0.0005
+  saturation_g: 16.0                  # accelerometer clamp
+  saturation_threshold_mss: 22.0      # trigger model prediction fallback
+
+drone:
+  mass_kg: 0.966
+  # inertia (kg·m²)
+  Ixx: 0.0015
+  Iyy: 0.0015
+  Izz: 0.0026
+  # motor
+  omega_min: 800    # rad/s
+  omega_max: 3000
+  tau_motor: 0.04   # time constant (s)
+  k_motor: 0.6
+
+ekf:
+  pos_noise_base: 0.02
+  quat_noise_base: 0.01
+  accel_bias_noise: 1e-4
+  gyro_bias_noise: 1e-5
+  outlier_k: 16.0
+
+gcnet:
+  hidden_size: 64
+  n_layers: 3
+  obs_dim: 24
+  act_dim: 4
+  ctrl_hz: 500
+
+training:
+  total_timesteps: 10_000_000
+  n_envs: 64
+  learning_rate: 3e-4
+  batch_size: 2048
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  domain_randomization: 0.25   # ±25% on dynamics params

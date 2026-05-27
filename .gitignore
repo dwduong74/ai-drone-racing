@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual envs
+.venv/
+env/
+venv/
+
+# Logs & checkpoints
+*.log
+logs/
+runs/
+
+# Large binaries / model files
+*.pt
+*.pth
+*.onnx
+*.bin
+*.pkl
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Large binary assets
+*.AppImage
+*.dae
+*.usd
+*.usda
+*.usdc

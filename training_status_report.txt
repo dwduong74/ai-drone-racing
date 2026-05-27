@@ -1,0 +1,43 @@
+# Training Status Report — AI Grand Prix Drone RL
+# Cron job: 4a348293 (every hour at :23)
+# Report format: [timestamp] step=X | gates=Y | rew=Z | procs=N | log_age=Ss | status=...
+# Stop condition: 10 consecutive FIX_FAILED entries
+
+[2026-05-19T01:23:00] step=58196376 | gates=0.00 | rew=-30.0 | procs=13 | log_age=21s | status=OK
+  note: initial check. Reward AM (-30) vi 4-fix combo moi vua apply (gate=30, progress=0.2, deviation penalty, progress cap). Policy dang hoc lai, trick cu khong con work. Theo doi gates trend trong 2-3h toi.
+[2026-05-19T01:32:04] step=58638744 | gates=0.07 | rew=-37.5 | procs=13 | log_age=54s | status=OK
+  note: gates dao dong 0.06-0.07 sau 30 phut training voi reward landscape moi. Reward van am (-37) - policy van dang transition, chua thuc su pass gate. Cho them.
+[2026-05-19T02:32:09] step=62325144 | gates=0.24 | rew=-9910 | procs=13 | log_age=31s | status=OK
+  note: GATES BUT PHA! 0.07 -> 0.24 (+3.4x) trong 1h - drone bat dau pass gate that su.
+  CANH BAO: ep_rew_mean = -9910 (CUC AM, ep_len=860). Tinh ra -11.5/step. Co the deviation penalty (-0.05*perp_dist) qua manh khi drone bay xa line. Co the can giam coeff 0.05 -> 0.01 hoac bo penalty khi distance lon.
+  Khong restart vi status=OK va gates van tang.
+[2026-05-19T03:32:09] step=66503064 | gates=0.26 | rew=-5270 | procs=13 | log_age=11s | status=OK
+  note: gates 0.24 -> 0.26 (on dinh), reward bot am -9910 -> -5270 (+47%). Drone dang on dinh. ep_len 623, +4.2M steps trong 1h. Co the deviation penalty dang giam dan khi policy hoc bay sat racing line hon.
+[2026-05-19T04:32:17] step=70435224 | gates=0.10 | rew=-3460 | procs=13 | log_age=21s | status=OK
+  note: GATES GIAM 0.26 -> 0.17 -> 0.10 (regression!). Reward bot am -5270 -> -3460 (+34%). Drone dang trade-off: bay sat line -> it qua gate hon. ep_len 312-525 (giam tu 623). Cong thuc deviation penalty hut policy ra khoi gate. Co the can giam coeff 0.05 -> 0.02.
+[2026-05-19T05:32:08] step=73925016 | gates=0.04 | rew=-1030 | procs=13 | log_age=8s | status=OK
+  note: GATES TIEP TUC GIAM 0.10 -> 0.04 (gan ve baseline cu 0.05). ep_len giam manh 525 -> 222. Reward gan zero -1030. Policy da HOAN TOAN TU BO viec pass gate, chi bay nhanh roi crash som de minimize deviation penalty.
+  CAN INTERVENE: deviation coeff 0.05 qua manh, dang phai huy. De xuat:
+    - Giam deviation coeff 0.05 -> 0.01 (it nhat 5x)
+    - HOAC tang threshold 0.5m -> 2.0m (free zone rong hon)
+    - HOAC bo hoan toan deviation penalty (dua ve reward landscape co stable lan truoc khi them feature nay)
+  Khong tu sua vi status=OK + user decision can thiet. Cho user dau lon.
+[2026-05-19T06:32:04] step=76972440 | gates=0.01 | rew=-92.4 | procs=13 | log_age=18s | status=OK
+  note: GATES = 0.01 (gan nhu zero, mat hoan toan kha nang pass gate). ep_len 116-120 (drone crash som). Reward -92 (gan baseline cu vi khong bay xa nua).
+  ========================================================================
+  POLICY DA COLLAPSE: gates 0.26 (peak luc 3:32) -> 0.04 -> 0.01.
+  Drone hoc cach crash som de minimize deviation penalty. Reward landscape phai huy.
+  ========================================================================
+  Vi cron khong duoc phep restart khi status=OK, da cho cron khong tu fix.
+  USER PHAI INTERVENE NGAY:
+  1. Dung training: Stop-Process -Name python -Force
+  2. Sua AIGPRaceAviary.py line ~676: doi 0.05 -> 0.01 hoac threshold 0.5 -> 3.0
+  3. Restart tu checkpoint 62M (gates 0.24, truoc khi collapse): .	rain.bat bg
+  Lan fire tiep: 07:23. Neu user khong intervene, situation se tiep tuc xau.
+[2026-05-19T07:32:07] step=79724952 | gates=0.03 | rew=-1270 | procs=13 | log_age=46s | status=OK
+  note: gates hoi nhe 0.01 -> 0.03 (chua dang ke). ep_len 51-207 (van crash som). Reward -1270. Policy van con collapse, chua tu hoi phuc duoc.
+  Sau 6 fire chuc gio, situation khong cai thien tu nhien. CAN INTERVENE.
+[2026-05-19T08:32:02] step=82035096 | gates=0.04 | rew=-1250 | procs=13 | log_age=56s | status=OK
+  note: gates van thap 0.01-0.04, reward tiep tuc am. CHU Y: code da duoc sua paper-faithful (bo time penalty, bo racing-line, them r_T) nhung TRAINING DANG CHAY van dung CODE CU (env load luc start, khong update khi sua live). User can restart de apply changes moi.
+  Khong tu restart vi status=OK theo task constraint.
+[2026-05-19T08:35:00] LOOP TERMINATED by user request. Cron job 4a348293 deleted.
